@@ -1,3 +1,4 @@
+---
 name: lint
 
 on:
@@ -40,10 +41,12 @@ jobs:
           version: v3.14.0
       - name: syntax check values-quickstart.yaml
         run: |
-          python3 -c "import yaml, sys; yaml.safe_load(open('charts/values-quickstart.yaml'))"
+          python3 -c "import yaml, sys; \
+            yaml.safe_load(open('charts/values-quickstart.yaml'))"
       - name: syntax check values-production.yaml
         run: |
-          python3 -c "import yaml, sys; yaml.safe_load(open('charts/values-production.yaml'))"
+          python3 -c "import yaml, sys; \
+            yaml.safe_load(open('charts/values-production.yaml'))"
 
   markdown-links:
     name: markdown link check
