@@ -1,0 +1,30 @@
+# local overrides
+values-local.yaml
+values-secrets.yaml
+*.local.yaml
+.env
+.env.*
+
+# kubeconfig / secrets
+kubeconfig
+kubeconfig.*
+*.pem
+*.key
+*.crt
+
+# helm
+charts/*.tgz
+charts/*/charts/
+charts/*/Chart.lock
+
+# editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# tmp
+tmp/
+*.log

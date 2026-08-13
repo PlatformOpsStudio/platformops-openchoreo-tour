@@ -1,0 +1,59 @@
+name: lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  yamllint:
+    name: yamllint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: yamllint
+        uses: karancode/yamllint-github-action@v3.0.0
+        with:
+          yamllint_file_or_dir: .
+          yamllint_strict: false
+          yamllint_comment: true
+
+  shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        uses: ludeeus/action-shellcheck@2.0.0
+        with:
+          scandir: ./scripts
+
+  helm-lint:
+    name: helm-lint (values files)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.14.0
+      - name: syntax check values-quickstart.yaml
+        run: |
+          python3 -c "import yaml, sys; yaml.safe_load(open('charts/values-quickstart.yaml'))"
+      - name: syntax check values-production.yaml
+        run: |
+          python3 -c "import yaml, sys; yaml.safe_load(open('charts/values-production.yaml'))"
+
+  markdown-links:
+    name: markdown link check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: markdown-link-check
+        uses: gaurav-nelson/github-action-markdown-link-check@v1
+        with:
+          use-quiet-mode: 'yes'
+          use-verbose-mode: 'yes'
+          config-file: '.github/markdown-link-check.json'
+        continue-on-error: true

@@ -1,0 +1,48 @@
+# examples/checkout-api-component.yaml
+#
+# The sample Component used in the VID-001 walkthrough (7:00-9:30).
+# Apply AFTER payments-project.yaml.
+apiVersion: openchoreo.dev/v1alpha1
+kind: Component
+metadata:
+  name: checkout-api
+  namespace: default
+  labels:
+    project: payments
+    component-type: service
+spec:
+  projectName: payments
+  displayName: Checkout API
+  description: The public HTTP API for the checkout flow.
+  type: Service
+  source:
+    gitRepository:
+      # Swap to your own fork before deploying anywhere real.
+      url: https://github.com/PlatformOpsStudio/checkout-api
+      branch: main
+      path: /
+  build:
+    # Uses the built-in CI plane. Buildpacks by default; swap `dockerfile`
+    # for a Docker-based build.
+    strategy: buildpacks
+    context: .
+  deployment:
+    # The Cell abstraction. Ingress + egress gateways + service mesh
+    # boundary + auto-tracing come from this alone.
+    cell:
+      ingress:
+        - path: /checkout
+          port: 8080
+      egress:
+        - to: payments-processor.internal
+          port: 443
+      autoscaling:
+        min: 1
+        max: 3
+        targetCpuPercent: 70
+  observability:
+    tracing:
+      enabled: true
+      samplingRate: 0.1
+    logs:
+      structuredJson: true

@@ -1,0 +1,182 @@
+# values-production.yaml
+#
+# Starter production values for OpenChoreo, addressing the three
+# gotchas covered in the "part that usually breaks" section of the
+# PlatformOps Studio VID-001 video.
+#
+# This is a STARTER. Everything marked `# TODO` needs your real value.
+# Do not `helm install` this until you have replaced them.
+#
+# References:
+# - openchoreo#1678 — ESO ordering
+# - openchoreo#1744 — Helm hook failures
+# - openchoreo#1794 — production-first defaults discussion
+
+global:
+  # TODO: your real ingress domain (must have DNS + wildcard cert ready)
+  domain: openchoreo.example.com
+  tls:
+    # cert-manager-managed. Set up cert-manager before installing.
+    mode: cert-manager
+    issuer: letsencrypt-prod
+
+# --------------------------------------------------------------------
+# FIX #1 — openchoreo#1678: install ESO separately, disable subchart
+# --------------------------------------------------------------------
+# The install-production.sh script installs the External Secrets
+# Operator BEFORE the OpenChoreo data plane, and configures a
+# ClusterSecretStore backed by Vault (or your secret manager). Then
+# it disables the ESO subchart here so it isn't installed twice.
+externalSecretsOperator:
+  # Set to false — ESO is installed as its own release upstream.
+  installedSeparately: true
+
+# --------------------------------------------------------------------
+# FIX #2 — openchoreo#1744: disable Helm cert-copy hooks, use ESO
+# --------------------------------------------------------------------
+# The stock charts use post-install jobs to copy CA certs across
+# namespaces. When those jobs fail on a resource-constrained cluster,
+# the release enters a stuck state. This flag disables the jobs and
+# tells the controllers to read the cert from an ExternalSecret
+# instead. You need to provision that ExternalSecret first — the
+# install-production.sh script does it.
+certManagement:
+  hookBasedCopying: false
+  externalSecretName: openchoreo-ca-bundle
+  externalSecretNamespace: openchoreo-cp
+
+# --------------------------------------------------------------------
+# FIX #3 — openchoreo#1794: production HA, external DB, no in-cluster PG
+# --------------------------------------------------------------------
+
+controlPlane:
+  replicas: 3
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 2
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2000m
+      memory: 4Gi
+  database:
+    external: true
+    # TODO: point at your managed Postgres (RDS/Cloud SQL/etc.)
+    host: openchoreo-cp-db.example.internal
+    port: 5432
+    database: openchoreo
+    # TODO: create the ExternalSecret first, referenced here
+    credentialsSecret:
+      name: openchoreo-cp-db-credentials
+      usernameKey: username
+      passwordKey: password
+  # Disable in-cluster Postgres subchart entirely
+  postgres:
+    enabled: false
+
+dataPlane:
+  replicas: 3
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 2
+  # See FIX #1 above — ESO is a separate release, not bundled.
+  externalSecrets:
+    enabled: false
+  gateway:
+    envoy:
+      replicas: 3
+      podDisruptionBudget:
+        enabled: true
+        minAvailable: 2
+      resources:
+        requests:
+          cpu: 200m
+          memory: 256Mi
+        limits:
+          cpu: 1000m
+          memory: 1Gi
+  cellController:
+    replicas: 3
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+
+ciPlane:
+  # Decision point: use the built-in CI, or route to your existing
+  # GitHub Actions / Jenkins / Tekton. Most orgs pick the latter for
+  # production. See the video around the 5:30 mark.
+  builtInCi: false
+  workflow:
+    # If builtInCi=true, run 3 Argo workflow controllers
+    engine: argo
+    replicas: 3
+
+observabilityPlane:
+  # In production, DO NOT run the bundled Prometheus/Grafana/Loki
+  # unless you have nothing else. Point OpenChoreo at your existing
+  # stack instead.
+  collector:
+    enabled: true
+    # TODO: your OTLP endpoint
+    exporterEndpoint: otel-collector.observability.svc.cluster.local:4317
+  prometheus:
+    enabled: false
+  grafana:
+    enabled: false
+  loki:
+    enabled: false
+
+portal:
+  replicas: 3
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 2
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2000m
+      memory: 4Gi
+  auth:
+    # TODO: replace with your real SSO. Options: OIDC, SAML, Asgardio-managed.
+    provider: oidc
+    oidc:
+      issuerUrl: https://sso.example.com
+      clientId: openchoreo-portal
+      clientSecretRef:
+        name: openchoreo-portal-oidc
+        key: client-secret
+    autoProvision: false
+  techdocs:
+    enabled: true
+    # Store rendered TechDocs in object storage, not local disk
+    storage:
+      type: s3
+      # TODO: your bucket + IAM role
+      bucket: openchoreo-techdocs
+      region: us-east-1
+
+environments:
+  - name: development
+    displayName: Development
+    dnsPrefix: dev
+    isProduction: false
+  - name: staging
+    displayName: Staging
+    dnsPrefix: stg
+    isProduction: false
+  - name: production
+    displayName: Production
+    dnsPrefix: prod
+    isProduction: true
+    # In production, require an approval workflow before promoting
+    promotionGates:
+      - type: manual-approval
+        approvers:
+          - group: platform-team
+      - type: policy-check
+        engine: kyverno

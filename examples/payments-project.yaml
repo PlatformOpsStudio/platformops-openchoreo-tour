@@ -1,0 +1,22 @@
+# examples/payments-project.yaml
+#
+# The sample Project used in the VID-001 walkthrough (7:00-9:30).
+# Apply with: kubectl apply -f examples/payments-project.yaml
+apiVersion: openchoreo.dev/v1alpha1
+kind: Project
+metadata:
+  name: payments
+  namespace: default
+  labels:
+    owner: platform-team
+    tier: demo
+spec:
+  displayName: Payments Platform
+  description: |
+    Payment processing services — sample project for the PlatformOps Studio
+    OpenChoreo tour video.
+  defaultDeploymentPipeline: default
+  environments:
+    - development
+    - staging
+    - production
